@@ -64,11 +64,10 @@ html_css_files = [
     "footer.css",
 ]
 
+html_logo = '_static/UbuntuStudio-tag-2022_RGB.svg'
 html_favicon = '_static/favicon.png'
 
 html_theme_options = {
-    "light_logo": "UbuntuStudio-logo-2022_RGB.svg",
-    "dark_logo": "UbuntuStudio-logo-2022_RGB_Reverse.svg",
     "light_css_variables": {
         "color-brand-primary": "#009BF9",
         "color-brand-content": "#009BF9",
