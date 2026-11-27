@@ -64,7 +64,7 @@ html_css_files = [
     "footer.css",
 ]
 
-html_logo = '_static/UbuntuStudio-tag-2022_RGB.svg'
+html_logo = '_static/UbuntuStudio-tag-dev.svg'
 html_favicon = '_static/favicon.png'
 
 html_theme_options = {
