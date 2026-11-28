@@ -95,6 +95,10 @@ html_theme_options = {
         "color-brand-content": "#38B6FF",
     },
     "navigation_with_keys": True,
+    "top_of_page_buttons": ["view", "edit"],
+    "source_repository": "https://github.com/UbuntuStudio-Official/ubuntustudio-doc",
+    "source_branch": "main",
+    "source_directory": "docs/source/",
 }
 
 html_context = {
@@ -124,6 +128,17 @@ html_sidebars = {
         "sidebar/variant-selector.html",
     ]
 }
+
+
+def _set_generated_snapshot_source_links(app, pagename, templatename, context, doctree):
+    if pagename == "zz-generated/seed-snapshot":
+        repository = "https://github.com/UbuntuStudio-Official/ubuntustudio-doc"
+        context["theme_source_view_link"] = f"{repository}/blob/main/docs/build_versioned_docs.py"
+        context["theme_source_edit_link"] = f"{repository}/edit/main/docs/build_versioned_docs.py"
+
+
+def setup(app):
+    app.connect("html-page-context", _set_generated_snapshot_source_links)
 
 highlight_language = 'text'
 
