@@ -70,14 +70,12 @@ move `sidebar/brand.html` and `sidebar/search.html` below `scroll-start.html` to
 
 keep `sidebar/ethical-ads.html` if you host on read the docs.
 
-The Ubuntu Studio docs config adds a collapsed version selector here. It marks
-the current `tenacious` development seed branch and links to the Ubuntu Studio
-seed branches for [24.04 LTS (`noble`)], [26.04 LTS (`resolute`)] and
-[26.10 (`stonking`)].
-
-[24.04 LTS (`noble`)]: https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=noble
-[26.04 LTS (`resolute`)]: https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=resolute
-[26.10 (`stonking`)]: https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=stonking
+The Ubuntu Studio docs config adds a collapsed version selector here. It links
+to separately generated documentation builds, each sourced from a configured
+branch or tag in `docs/versions.json`. The build includes the exact seed source
+snapshot for that ref. Set `UBUNTUSTUDIO_SEEDS_REPOSITORY` to a local checkout
+to render committed maintenance branches that are not on the default remote;
+CI can only build refs available to its configured Git remote.
 
 :::{caution}
 furo treats this list as unstable. an upgrade can rename or reorder fragments and there is no deprecation warning for it.

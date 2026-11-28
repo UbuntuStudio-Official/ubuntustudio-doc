@@ -37,7 +37,7 @@
             {% if item.current %}
             <span aria-current="page">{{ item.name | e }}</span>
             {% else %}
-            <a href="{{ item.url | e }}">{{ item.name | e }}</a>
+            <a href="{{ '../' * (pagename.count('/') + 1) }}{{ item.slug | e }}/index.html">{{ item.name | e }}</a>
             {% endif %}
           </li>
           {% endfor %}

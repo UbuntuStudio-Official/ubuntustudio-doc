@@ -19,7 +19,7 @@ It is not a user manual for Ubuntu Studio or for individual applications, nor is
 :::{grid-item-card} Seeding & Architecture
 :link: 00-overview/00-architecture
 :link-type: doc
-Understand how `STRUCTURE`, `platform.tenacious`, Germinate, and Ubuntu Studio metapackages work.
+Understand how `STRUCTURE`, platform.{{ seed_platform }}, Germinate, and Ubuntu Studio metapackages work.
 :::
 
 :::{grid-item-card} Creative Workflows

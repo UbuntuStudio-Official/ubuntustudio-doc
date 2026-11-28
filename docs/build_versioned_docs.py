@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Build one versioned documentation site for each Ubuntu Studio seed ref."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+
+DOCS_ROOT = Path(__file__).resolve().parent
+SOURCE_ROOT = DOCS_ROOT / "source"
+DEFAULT_SEEDS_REPOSITORY = (
+    "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio"
+)
+
+
+def run(
+    command: list[str],
+    *,
+    cwd: Path | None = None,
+    capture: bool = False,
+    env: dict[str, str] | None = None,
+) -> str:
+    result = subprocess.run(
+        command,
+        cwd=cwd,
+        env=env,
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE if capture else None,
+    )
+    return result.stdout.strip() if capture else ""
+
+
+def load_versions() -> list[dict[str, Any]]:
+    with (DOCS_ROOT / "versions.json").open(encoding="utf-8") as stream:
+        versions = json.load(stream)
+
+    if not versions:
+        raise ValueError("docs/versions.json must contain at least one version")
+
+    slugs: set[str] = set()
+    default_count = 0
+    for version in versions:
+        slug = version.get("slug", "")
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", slug):
+            raise ValueError(f"invalid version slug: {slug!r}")
+        if slug in slugs:
+            raise ValueError(f"duplicate version slug: {slug}")
+        slugs.add(slug)
+        if not version.get("title") or not version.get("seed_ref"):
+            raise ValueError(f"version {slug!r} needs title and seed_ref")
+        default_count += bool(version.get("default"))
+
+    if default_count != 1:
+        raise ValueError("exactly one version in docs/versions.json must set default=true")
+    return versions
+
+
+def resolve_local_revision(repository: Path, ref: str) -> str:
+    remotes = run(["git", "-C", str(repository), "remote"], capture=True).splitlines()
+    candidates = [ref, *(f"{remote}/{ref}" for remote in remotes)]
+    for candidate in candidates:
+        result = subprocess.run(
+            ["git", "-C", str(repository), "rev-parse", "--verify", f"{candidate}^{{commit}}"],
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    raise ValueError(
+        f"seed ref {ref!r} was not found as a local branch/tag or under "
+        f"any configured remote in {repository}"
+    )
+
+
+def seed_source_snapshot(
+    version: dict[str, Any],
+    seeds_repository: str,
+    checkout: Path,
+) -> tuple[str, str, str]:
+    """Export one committed branch/tag, allowing local repositories as sources."""
+    ref = version["seed_ref"]
+    source_path = Path(seeds_repository).expanduser()
+
+    if source_path.is_dir():
+        revision = resolve_local_revision(source_path, ref)
+        archive = subprocess.run(
+            ["git", "-C", str(source_path), "archive", "--format=tar", revision],
+            check=True,
+            stdout=subprocess.PIPE,
+        ).stdout
+        checkout.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=BytesIO(archive), mode="r:") as seed_archive:
+            seed_archive.extractall(checkout, filter="data")
+    else:
+        run(
+            [
+                "git", "clone", "--depth", "1", "--single-branch", "--branch", ref,
+                seeds_repository, str(checkout),
+            ]
+        )
+        revision = run(["git", "-C", str(checkout), "rev-parse", "HEAD"], capture=True)
+
+    structure_path = checkout / "STRUCTURE"
+    if not structure_path.is_file():
+        raise ValueError(f"seed ref {ref!r} does not contain a top-level STRUCTURE file")
+    structure = structure_path.read_text(encoding="utf-8")
+    platform_match = re.search(r"^\s*include\s+platform\.([\w.-]+)\s*$", structure, re.MULTILINE)
+    platform_codename = platform_match.group(1) if platform_match else ref
+    return revision, structure, platform_codename
+
+
+def code_block(text: str) -> list[str]:
+    max_backticks = max((len(match) for match in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, max_backticks + 1)
+    return [fence + "text", text.rstrip(), fence]
+
+
+def write_seed_snapshot(
+    source: Path,
+    version: dict[str, Any],
+    revision: str,
+    structure: str,
+    checkout: Path,
+) -> None:
+    generated = source / "zz-generated"
+    generated.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "# Seed source snapshot",
+        "",
+        f"This page is generated from the `{version['seed_ref']}` ref of the Ubuntu Studio seed repository.",
+        f"Version: **{version['title']}**  ",
+        f"Commit: `{revision}`",
+        "",
+        "The files below are copied from this exact Git revision. This snapshot is the version-specific source of truth for seed contents, including backports and maintenance patches present in the selected ref.",
+        "",
+        "## `STRUCTURE`",
+        "",
+        *code_block(structure),
+    ]
+
+    seed_names = {
+        line.partition(":")[0].strip()
+        for line in structure.splitlines()
+        if ":" in line and not line.lstrip().startswith("#")
+    }
+    top_level_seed_files = sorted(
+        checkout / name for name in seed_names if (checkout / name).is_file()
+    )
+    for path in top_level_seed_files:
+        content = path.read_text(encoding="utf-8", errors="replace")
+        lines.extend(["", f"## `{path.name}`", "", *code_block(content)])
+
+    (generated / "seed-snapshot.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    index = source / "index.md"
+    index_text = index.read_text(encoding="utf-8")
+    index_text = index_text.replace(
+        "::::\n\n```{toctree}",
+        "::::\n\nVersion-specific [seed source snapshot](zz-generated/seed-snapshot.md), generated from the selected Git ref.\n\n```{toctree}",
+        1,
+    )
+    index_text = index_text.rstrip() + (
+        "\n\n```{toctree}\n:hidden:\n:caption: Generated seed source\n\n"
+        "zz-generated/seed-snapshot\n```\n"
+    )
+    index.write_text(index_text, encoding="utf-8")
+
+
+def render_version(
+    version: dict[str, Any],
+    versions: list[dict[str, Any]],
+    seeds_repository: str,
+    output: Path,
+) -> None:
+    slug = version["slug"]
+    with tempfile.TemporaryDirectory(prefix=f"ubuntustudio-docs-{slug}-") as temporary:
+        temporary_root = Path(temporary)
+        checkout = temporary_root / "seeds"
+        revision, structure, platform_codename = seed_source_snapshot(
+            version, seeds_repository, checkout
+        )
+
+        source = temporary_root / "docs" / "source"
+        shutil.copytree(
+            SOURCE_ROOT,
+            source,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+        )
+        shutil.copy2(DOCS_ROOT.parent / "README.md", temporary_root / "README.md")
+        write_seed_snapshot(source, version, revision, structure, checkout)
+
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "UBUNTUSTUDIO_DOC_VERSION": slug,
+                "UBUNTUSTUDIO_DOC_VERSION_TITLE": version["title"],
+                "UBUNTUSTUDIO_SEED_REF": version["seed_ref"],
+                "UBUNTUSTUDIO_SEED_COMMIT": revision,
+                "UBUNTUSTUDIO_SEED_PLATFORM": platform_codename,
+                "UBUNTUSTUDIO_DOC_VERSIONS": json.dumps(versions),
+            }
+        )
+        destination = output / slug
+        run(
+            [
+                sys.executable, "-m", "sphinx", "-E", "-a", "-b", "html",
+                "-c", str(source), str(source), str(destination),
+            ],
+            cwd=DOCS_ROOT,
+            env=environment,
+        )
+
+
+def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for version in versions:
+        slug = html.escape(version["slug"], quote=True)
+        title = html.escape(version["title"])
+        ref = html.escape(version["seed_ref"])
+        current = " <strong>(default)</strong>" if version.get("default") else ""
+        rows.append(
+            f'<li><a href="{slug}/index.html">{title}</a> '
+            f'<code>{ref}</code>{current}</li>'
+        )
+
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ubuntu Studio Documentation — versions</title>
+  <style>
+    body {{ font: 16px/1.5 system-ui, sans-serif; margin: 3rem auto; max-width: 52rem; padding: 0 1.25rem; }}
+    li {{ margin: .75rem 0; }}
+  </style>
+</head>
+<body>
+  <h1>Ubuntu Studio Documentation</h1>
+  <p>Choose a version. Each documentation build includes a snapshot of the seed files from its configured Git ref.</p>
+  <ul>{''.join(rows)}</ul>
+</body>
+</html>
+"""
+    (output / "index.html").write_text(page, encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=DOCS_ROOT / "build" / "html")
+    parser.add_argument(
+        "--seeds-repository",
+        default=os.environ.get("UBUNTUSTUDIO_SEEDS_REPOSITORY", DEFAULT_SEEDS_REPOSITORY),
+        help="seed repo URL or local Git checkout (local branches/tags are supported)",
+    )
+    args = parser.parse_args()
+
+    versions = load_versions()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    for version in versions:
+        print(
+            f"Building {version['title']} from seed ref {version['seed_ref']}...",
+            flush=True,
+        )
+        render_version(version, versions, args.seeds_repository, output)
+    write_root_index(output, versions)
+    print(f"Versioned site written to {output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

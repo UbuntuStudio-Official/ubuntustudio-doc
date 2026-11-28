@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "24.04",
+    "title": "Ubuntu Studio 24.04 LTS",
+    "seed_ref": "noble"
+  },
+  {
+    "slug": "26.04",
+    "title": "Ubuntu Studio 26.04 LTS",
+    "seed_ref": "resolute"
+  },
+  {
+    "slug": "26.10",
+    "title": "Ubuntu Studio 26.10",
+    "seed_ref": "stonking"
+  },
+  {
+    "slug": "development",
+    "title": "Development (tenacious)",
+    "seed_ref": "tenacious",
+    "default": true
+  }
+]

@@ -5,11 +5,27 @@
 
 # -- Project information -----------------------------------------------------
 
+import json
+import os
+
 project = 'Ubuntu Studio Documentation'
 copyright = '2026, Ubuntu Studio / brucekomike'
 author = 'brucekomike'
-release = 'tenacious'
+release = os.environ.get("UBUNTUSTUDIO_DOC_VERSION_TITLE", "Development (tenacious)")
 language = 'en'
+
+DOCS_VERSION = os.environ.get("UBUNTUSTUDIO_DOC_VERSION", "development")
+DOCS_VERSION_TITLE = os.environ.get("UBUNTUSTUDIO_DOC_VERSION_TITLE", release)
+SEED_REF = os.environ.get("UBUNTUSTUDIO_SEED_REF", "tenacious")
+SEED_COMMIT = os.environ.get("UBUNTUSTUDIO_SEED_COMMIT", "unknown")
+SEED_PLATFORM = os.environ.get("UBUNTUSTUDIO_SEED_PLATFORM", "tenacious")
+DOCS_VERSIONS = json.loads(os.environ.get("UBUNTUSTUDIO_DOC_VERSIONS", "[]"))
+
+myst_substitutions = {
+    "seed_branch": SEED_REF,
+    "seed_platform": SEED_PLATFORM,
+    "doc_version": DOCS_VERSION_TITLE,
+}
 
 # -- General configuration ---------------------------------------------------
 
@@ -51,6 +67,7 @@ exclude_patterns = [
     '.gitignore', '.gitattributes', '.git', 'Makefile',
     '*.py', '*.bat', '*.sh', 'LICENSE',
     'requirements.txt', '*venv',
+    '__pycache__', '*.pyc',
     '.DS_Store', '._*',
 ]
 
@@ -58,7 +75,7 @@ exclude_patterns = [
 
 html_theme = 'furo'
 html_static_path = ['_static']
-html_title = "Ubuntu Studio Documentation"
+html_title = f"Ubuntu Studio Documentation — {DOCS_VERSION_TITLE}"
 html_last_updated_fmt = ''
 html_css_files = [
     "footer.css",
@@ -84,27 +101,15 @@ html_context = {
     "version_language_selector": {
         "versions": [
             {
-                "name": "Current development (tenacious)",
-                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=tenacious",
-                "current": True,
-            },
-            {
-                "name": "Ubuntu Studio 24.04 LTS (Noble)",
-                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=noble",
-                "current": False,
-            },
-            {
-                "name": "Ubuntu Studio 26.04 LTS (Resolute)",
-                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=resolute",
-                "current": False,
-            },
-            {
-                "name": "Ubuntu Studio 26.10 (Stonking)",
-                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=stonking",
-                "current": False,
-            },
+                "slug": version["slug"],
+                "name": version["title"],
+                "current": version["slug"] == DOCS_VERSION,
+            }
+            for version in DOCS_VERSIONS
         ],
-    }
+    },
+    "seed_ref": SEED_REF,
+    "seed_commit": SEED_COMMIT,
 }
 
 html_sidebars = {
