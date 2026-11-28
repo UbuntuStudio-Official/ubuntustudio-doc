@@ -58,8 +58,8 @@ def load_versions() -> list[dict[str, Any]]:
         if slug in slugs:
             raise ValueError(f"duplicate version slug: {slug}")
         slugs.add(slug)
-        if not version.get("title") or not version.get("docs_ref") or not version.get("seed_ref"):
-            raise ValueError(f"version {slug!r} needs title, docs_ref, and seed_ref")
+        if not version.get("title") or not version.get("docs_ref"):
+            raise ValueError(f"version {slug!r} needs title and docs_ref")
         default_count += bool(version.get("default"))
 
     if default_count != 1:
@@ -207,7 +207,7 @@ def render_version(
     seeds_repository: str,
     docs_repository: str | Path,
     output: Path,
-) -> None:
+) -> dict[str, Any]:
     slug = version["slug"]
     with tempfile.TemporaryDirectory(prefix=f"ubuntustudio-docs-{slug}-") as temporary:
         temporary_root = Path(temporary)
@@ -218,12 +218,25 @@ def render_version(
             raise ValueError(
                 f"docs ref {version['docs_ref']!r} does not contain docs/source"
             )
+        version_file = docs_checkout / "docs" / "version.json"
+        if not version_file.is_file():
+            raise ValueError(
+                f"docs ref {version['docs_ref']!r} does not contain docs/version.json"
+            )
+        with version_file.open(encoding="utf-8") as stream:
+            branch_metadata = json.load(stream)
+        seed_ref = branch_metadata.get("seed_ref")
+        if not seed_ref:
+            raise ValueError(
+                f"docs/version.json on {version['docs_ref']!r} must define seed_ref"
+            )
+        build_version = {**version, "seed_ref": seed_ref}
 
         checkout = temporary_root / "seeds"
         revision, structure, platform_codename = seed_source_snapshot(
-            version, seeds_repository, checkout
+            build_version, seeds_repository, checkout
         )
-        write_seed_snapshot(source, version, docs_revision, revision, structure, checkout)
+        write_seed_snapshot(source, build_version, docs_revision, revision, structure, checkout)
 
         environment = os.environ.copy()
         environment.update(
@@ -231,7 +244,7 @@ def render_version(
                 "UBUNTUSTUDIO_DOC_VERSION": slug,
                 "UBUNTUSTUDIO_DOC_VERSION_TITLE": version["title"],
                 "UBUNTUSTUDIO_DOC_SOURCE_BRANCH": version["docs_ref"],
-                "UBUNTUSTUDIO_SEED_REF": version["seed_ref"],
+                "UBUNTUSTUDIO_SEED_REF": seed_ref,
                 "UBUNTUSTUDIO_SEED_COMMIT": revision,
                 "UBUNTUSTUDIO_SEED_PLATFORM": platform_codename,
                 "UBUNTUSTUDIO_DOC_VERSIONS": json.dumps(versions),
@@ -246,6 +259,7 @@ def render_version(
             cwd=DOCS_ROOT,
             env=environment,
         )
+        return build_version
 
 
 def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
@@ -476,14 +490,16 @@ def main() -> int:
     versions = load_versions()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    built_versions = []
     for version in versions:
         print(
-            f"Building {version['title']} from docs branch {version['docs_ref']} "
-            f"and seed ref {version['seed_ref']}...",
+            f"Building {version['title']} from docs branch {version['docs_ref']}...",
             flush=True,
         )
-        render_version(version, versions, args.seeds_repository, args.docs_repository, output)
-    write_root_index(output, versions)
+        built_versions.append(
+            render_version(version, versions, args.seeds_repository, args.docs_repository, output)
+        )
+    write_root_index(output, built_versions)
     print(f"Versioned site written to {output}")
     return 0
 

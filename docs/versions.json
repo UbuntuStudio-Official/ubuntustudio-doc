@@ -2,26 +2,22 @@
   {
     "slug": "24.04",
     "title": "Ubuntu Studio 24.04 LTS",
-    "docs_ref": "noble",
-    "seed_ref": "noble"
+    "docs_ref": "noble"
   },
   {
     "slug": "26.04",
     "title": "Ubuntu Studio 26.04 LTS",
-    "docs_ref": "resolute",
-    "seed_ref": "resolute"
+    "docs_ref": "resolute"
   },
   {
     "slug": "26.10",
     "title": "Ubuntu Studio 26.10",
-    "docs_ref": "stonking",
-    "seed_ref": "stonking"
+    "docs_ref": "stonking"
   },
   {
     "slug": "development",
     "title": "Development (tenacious)",
     "docs_ref": "main",
-    "seed_ref": "tenacious",
     "default": true
   }
 ]
