@@ -3,8 +3,12 @@ name: Deploy Sphinx documentation to GitHub Pages
 on:
   push:
     branches:
-      - main  # Or your main branch
+      - main
+      - noble
+      - resolute
+      - stonking
     paths:
+      - 'README.md'
       - 'docs/**'
 
 # needed by the native github-pages method (configure/upload/deploy-pages)
@@ -28,6 +32,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5.4.0

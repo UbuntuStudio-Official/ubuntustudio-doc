@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build one versioned documentation site for each Ubuntu Studio seed ref."""
+"""Build versioned documentation sites from docs branches and seed refs."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from typing import Any
 
 
 DOCS_ROOT = Path(__file__).resolve().parent
-SOURCE_ROOT = DOCS_ROOT / "source"
 DEFAULT_SEEDS_REPOSITORY = (
     "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio"
 )
@@ -59,8 +58,8 @@ def load_versions() -> list[dict[str, Any]]:
         if slug in slugs:
             raise ValueError(f"duplicate version slug: {slug}")
         slugs.add(slug)
-        if not version.get("title") or not version.get("seed_ref"):
-            raise ValueError(f"version {slug!r} needs title and seed_ref")
+        if not version.get("title") or not version.get("docs_ref") or not version.get("seed_ref"):
+            raise ValueError(f"version {slug!r} needs title, docs_ref, and seed_ref")
         default_count += bool(version.get("default"))
 
     if default_count != 1:
@@ -82,9 +81,47 @@ def resolve_local_revision(repository: Path, ref: str) -> str:
         if result.returncode == 0:
             return result.stdout.strip()
     raise ValueError(
-        f"seed ref {ref!r} was not found as a local branch/tag or under "
+        f"Git ref {ref!r} was not found as a local branch/tag or under "
         f"any configured remote in {repository}"
     )
+
+
+def repository_remote(repository: Path) -> str:
+    remotes = run(["git", "-C", str(repository), "remote"], capture=True).splitlines()
+    if not remotes:
+        raise ValueError(f"no Git remotes configured in {repository}")
+    remote = "origin" if "origin" in remotes else remotes[0]
+    return run(["git", "-C", str(repository), "remote", "get-url", remote], capture=True)
+
+
+def checkout_git_ref(repository: str | Path, ref: str, destination: Path) -> str:
+    """Export a branch/tag from a local checkout, or shallow-clone it from a remote."""
+    source_path = Path(repository).expanduser()
+    if source_path.is_dir():
+        try:
+            revision = resolve_local_revision(source_path, ref)
+        except ValueError:
+            source = repository_remote(source_path)
+        else:
+            archive = subprocess.run(
+                ["git", "-C", str(source_path), "archive", "--format=tar", revision],
+                check=True,
+                stdout=subprocess.PIPE,
+            ).stdout
+            destination.mkdir(parents=True, exist_ok=True)
+            with tarfile.open(fileobj=BytesIO(archive), mode="r:") as source_archive:
+                source_archive.extractall(destination, filter="data")
+            return revision
+    else:
+        source = str(repository)
+
+    run(
+        [
+            "git", "clone", "--depth", "1", "--single-branch", "--branch", ref,
+            source, str(destination),
+        ]
+    )
+    return run(["git", "-C", str(destination), "rev-parse", "HEAD"], capture=True)
 
 
 def seed_source_snapshot(
@@ -94,26 +131,7 @@ def seed_source_snapshot(
 ) -> tuple[str, str, str]:
     """Export one committed branch/tag, allowing local repositories as sources."""
     ref = version["seed_ref"]
-    source_path = Path(seeds_repository).expanduser()
-
-    if source_path.is_dir():
-        revision = resolve_local_revision(source_path, ref)
-        archive = subprocess.run(
-            ["git", "-C", str(source_path), "archive", "--format=tar", revision],
-            check=True,
-            stdout=subprocess.PIPE,
-        ).stdout
-        checkout.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(fileobj=BytesIO(archive), mode="r:") as seed_archive:
-            seed_archive.extractall(checkout, filter="data")
-    else:
-        run(
-            [
-                "git", "clone", "--depth", "1", "--single-branch", "--branch", ref,
-                seeds_repository, str(checkout),
-            ]
-        )
-        revision = run(["git", "-C", str(checkout), "rev-parse", "HEAD"], capture=True)
+    revision = checkout_git_ref(seeds_repository, ref, checkout)
 
     structure_path = checkout / "STRUCTURE"
     if not structure_path.is_file():
@@ -133,6 +151,7 @@ def code_block(text: str) -> list[str]:
 def write_seed_snapshot(
     source: Path,
     version: dict[str, Any],
+    docs_revision: str,
     revision: str,
     structure: str,
     checkout: Path,
@@ -144,7 +163,8 @@ def write_seed_snapshot(
         "",
         f"This page is generated from the `{version['seed_ref']}` ref of the Ubuntu Studio seed repository.",
         f"Version: **{version['title']}**  ",
-        f"Commit: `{revision}`",
+        f"Docs branch `{version['docs_ref']}` commit: `{docs_revision}`  ",
+        f"Seed commit: `{revision}`",
         "",
         "The files below are copied from this exact Git revision. This snapshot is the version-specific source of truth for seed contents, including backports and maintenance patches present in the selected ref.",
         "",
@@ -185,30 +205,32 @@ def render_version(
     version: dict[str, Any],
     versions: list[dict[str, Any]],
     seeds_repository: str,
+    docs_repository: str | Path,
     output: Path,
 ) -> None:
     slug = version["slug"]
     with tempfile.TemporaryDirectory(prefix=f"ubuntustudio-docs-{slug}-") as temporary:
         temporary_root = Path(temporary)
+        docs_checkout = temporary_root / "docs-repository"
+        docs_revision = checkout_git_ref(docs_repository, version["docs_ref"], docs_checkout)
+        source = docs_checkout / "docs" / "source"
+        if not source.is_dir():
+            raise ValueError(
+                f"docs ref {version['docs_ref']!r} does not contain docs/source"
+            )
+
         checkout = temporary_root / "seeds"
         revision, structure, platform_codename = seed_source_snapshot(
             version, seeds_repository, checkout
         )
-
-        source = temporary_root / "docs" / "source"
-        shutil.copytree(
-            SOURCE_ROOT,
-            source,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
-        )
-        shutil.copy2(DOCS_ROOT.parent / "README.md", temporary_root / "README.md")
-        write_seed_snapshot(source, version, revision, structure, checkout)
+        write_seed_snapshot(source, version, docs_revision, revision, structure, checkout)
 
         environment = os.environ.copy()
         environment.update(
             {
                 "UBUNTUSTUDIO_DOC_VERSION": slug,
                 "UBUNTUSTUDIO_DOC_VERSION_TITLE": version["title"],
+                "UBUNTUSTUDIO_DOC_SOURCE_BRANCH": version["docs_ref"],
                 "UBUNTUSTUDIO_SEED_REF": version["seed_ref"],
                 "UBUNTUSTUDIO_SEED_COMMIT": revision,
                 "UBUNTUSTUDIO_SEED_PLATFORM": platform_codename,
@@ -236,11 +258,12 @@ def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
     for version in versions:
         slug = html.escape(version["slug"], quote=True)
         title = html.escape(version["title"])
-        ref = html.escape(version["seed_ref"])
+        docs_ref = html.escape(version["docs_ref"])
+        seed_ref = html.escape(version["seed_ref"])
         current = " <strong>(default)</strong>" if version.get("default") else ""
         rows.append(
             f'<li><a href="{slug}/index.html">{title}</a> '
-            f'<code>{ref}</code>{current}</li>'
+            f'<code>docs branch: {docs_ref}</code> · <code>seed ref: {seed_ref}</code>{current}</li>'
         )
 
     page = f"""<!doctype html>
@@ -443,6 +466,11 @@ def main() -> int:
         default=os.environ.get("UBUNTUSTUDIO_SEEDS_REPOSITORY", DEFAULT_SEEDS_REPOSITORY),
         help="seed repo URL or local Git checkout (local branches/tags are supported)",
     )
+    parser.add_argument(
+        "--docs-repository",
+        default=os.environ.get("UBUNTUSTUDIO_DOCS_REPOSITORY", str(DOCS_ROOT.parent)),
+        help="docs Git checkout containing the configured docs_ref branches",
+    )
     args = parser.parse_args()
 
     versions = load_versions()
@@ -450,10 +478,11 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
     for version in versions:
         print(
-            f"Building {version['title']} from seed ref {version['seed_ref']}...",
+            f"Building {version['title']} from docs branch {version['docs_ref']} "
+            f"and seed ref {version['seed_ref']}...",
             flush=True,
         )
-        render_version(version, versions, args.seeds_repository, output)
+        render_version(version, versions, args.seeds_repository, args.docs_repository, output)
     write_root_index(output, versions)
     print(f"Versioned site written to {output}")
     return 0

@@ -16,6 +16,7 @@ language = 'en'
 
 DOCS_VERSION = os.environ.get("UBUNTUSTUDIO_DOC_VERSION", "development")
 DOCS_VERSION_TITLE = os.environ.get("UBUNTUSTUDIO_DOC_VERSION_TITLE", release)
+DOCS_SOURCE_BRANCH = os.environ.get("UBUNTUSTUDIO_DOC_SOURCE_BRANCH", "main")
 SEED_REF = os.environ.get("UBUNTUSTUDIO_SEED_REF", "tenacious")
 SEED_COMMIT = os.environ.get("UBUNTUSTUDIO_SEED_COMMIT", "unknown")
 SEED_PLATFORM = os.environ.get("UBUNTUSTUDIO_SEED_PLATFORM", "tenacious")
@@ -97,7 +98,7 @@ html_theme_options = {
     "navigation_with_keys": True,
     "top_of_page_buttons": ["view", "edit"],
     "source_repository": "https://github.com/UbuntuStudio-Official/ubuntustudio-doc",
-    "source_branch": "main",
+    "source_branch": DOCS_SOURCE_BRANCH,
     "source_directory": "docs/source/",
 }
 
@@ -133,8 +134,8 @@ html_sidebars = {
 def _set_generated_snapshot_source_links(app, pagename, templatename, context, doctree):
     if pagename == "zz-generated/seed-snapshot":
         repository = "https://github.com/UbuntuStudio-Official/ubuntustudio-doc"
-        context["theme_source_view_link"] = f"{repository}/blob/main/docs/build_versioned_docs.py"
-        context["theme_source_edit_link"] = f"{repository}/edit/main/docs/build_versioned_docs.py"
+        context["theme_source_view_link"] = f"{repository}/blob/{DOCS_SOURCE_BRANCH}/docs/build_versioned_docs.py"
+        context["theme_source_edit_link"] = f"{repository}/edit/{DOCS_SOURCE_BRANCH}/docs/build_versioned_docs.py"
 
 
 def setup(app):
