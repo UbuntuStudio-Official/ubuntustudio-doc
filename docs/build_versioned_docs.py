@@ -228,6 +228,10 @@ def render_version(
 
 def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
     output.mkdir(parents=True, exist_ok=True)
+    default_version = next(version for version in versions if version.get("default"))
+    default_slug = json.dumps(default_version["slug"]).replace("<", "\\u003c")
+    default_title = json.dumps(default_version["title"]).replace("<", "\\u003c")
+    favicon_path = html.escape(f"{default_version['slug']}/_static/favicon.png", quote=True)
     rows = []
     for version in versions:
         slug = html.escape(version["slug"], quote=True)
@@ -245,6 +249,7 @@ def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/png" href="{favicon_path}">
   <style>
     :root {{
       color-scheme: dark light;
@@ -281,6 +286,17 @@ def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
     }}
     .theme-control select:focus-visible {{ outline: 2px solid var(--link); outline-offset: 2px; }}
     code {{ border-radius: .25rem; padding: .1rem .3rem; background: var(--surface-bg); color: var(--text); }}
+    .redirect-notice {{ color: var(--muted); }}
+    button {{
+      border: 1px solid var(--border);
+      border-radius: .35rem;
+      padding: .35rem .65rem;
+      background: var(--surface-bg);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }}
+    button:hover {{ border-color: var(--link); }}
   </style>
   <script>
     (() => {{
@@ -358,7 +374,61 @@ def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
   </div>
   <h1>Ubuntu Studio Documentation</h1>
   <p>Choose a version. Each documentation build includes a snapshot of the seed files from its configured Git ref.</p>
+  <p id="redirect-status" class="redirect-notice" role="status" aria-live="polite" hidden></p>
+  <button id="cancel-redirect" type="button" hidden>Stay on this page</button>
   <ul>{''.join(rows)}</ul>
+  <script>
+    (() => {{
+      const defaultVersion = {default_slug};
+      const defaultTitle = {default_title};
+      const supportedLanguages = ["en"];
+      const preferences = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || "en"];
+      let selectedLanguage = null;
+
+      for (const preference of preferences) {{
+        const primary = String(preference).replace(/_/g, "-").split("-")[0].toLowerCase();
+        if (supportedLanguages.includes(primary)) {{
+          selectedLanguage = primary;
+          break;
+        }}
+      }}
+
+      const language = selectedLanguage || "en";
+      document.documentElement.lang = language;
+      const status = document.getElementById("redirect-status");
+      const cancel = document.getElementById("cancel-redirect");
+      let secondsRemaining = 10;
+      if (status) status.hidden = false;
+      if (cancel) cancel.hidden = false;
+      if (status) {{
+        const languageText = selectedLanguage
+          ? "English selected from browser language preferences."
+          : "No matching translation is available; falling back to English.";
+        status.textContent = languageText + " Opening " + defaultTitle + " in " + secondsRemaining + " seconds.";
+      }}
+
+      const countdown = window.setInterval(() => {{
+        secondsRemaining -= 1;
+        if (secondsRemaining <= 0) {{
+          window.clearInterval(countdown);
+          return;
+        }}
+        if (status) status.textContent = "Opening " + defaultTitle + " in " + secondsRemaining + " seconds.";
+      }}, 1000);
+      const redirect = window.setTimeout(() => {{
+        window.location.replace(defaultVersion + "/index.html");
+      }}, 10000);
+
+      if (cancel) cancel.addEventListener("click", () => {{
+        window.clearTimeout(redirect);
+        window.clearInterval(countdown);
+        cancel.hidden = true;
+        if (status) status.textContent = "Automatic redirect canceled. Choose a documentation version below.";
+      }});
+    }})();
+  </script>
 </body>
 </html>
 """
