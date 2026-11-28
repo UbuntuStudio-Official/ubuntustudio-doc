@@ -240,17 +240,122 @@ def write_root_index(output: Path, versions: list[dict[str, Any]]) -> None:
         )
 
     page = f"""<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ubuntu Studio Documentation — versions</title>
+  <meta name="color-scheme" content="dark light">
   <style>
+    :root {{
+      color-scheme: dark light;
+      --page-bg: #121417;
+      --surface-bg: #1c2128;
+      --text: #e6edf3;
+      --muted: #9da7b3;
+      --border: #39414b;
+      --link: #80bfff;
+    }}
+    :root[data-theme="dark"] {{ color-scheme: dark; }}
+    :root[data-theme="light"] {{
+      color-scheme: light;
+      --page-bg: #ffffff;
+      --surface-bg: #f6f8fa;
+      --text: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --link: #0969da;
+    }}
+    html, body {{ min-height: 100%; background: var(--page-bg); color: var(--text); }}
     body {{ font: 16px/1.5 system-ui, sans-serif; margin: 3rem auto; max-width: 52rem; padding: 0 1.25rem; }}
+    a {{ color: var(--link); }}
     li {{ margin: .75rem 0; }}
+    .theme-control {{ display: flex; align-items: center; gap: .6rem; margin-bottom: 1.5rem; }}
+    .theme-control label {{ color: var(--muted); }}
+    .theme-control select {{
+      border: 1px solid var(--border);
+      border-radius: .35rem;
+      padding: .35rem .55rem;
+      background: var(--surface-bg);
+      color: var(--text);
+      font: inherit;
+    }}
+    .theme-control select:focus-visible {{ outline: 2px solid var(--link); outline-offset: 2px; }}
+    code {{ border-radius: .25rem; padding: .1rem .3rem; background: var(--surface-bg); color: var(--text); }}
   </style>
+  <script>
+    (() => {{
+      const root = document.documentElement;
+      const storageKey = "ubuntustudio-doc-theme";
+      const validPreferences = ["system", "dark", "light"];
+      const media = window.matchMedia
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+      let preference = "system";
+
+      try {{
+        const saved = localStorage.getItem(storageKey);
+        if (validPreferences.includes(saved)) preference = saved;
+      }} catch (_) {{}}
+
+      const syncControl = () => {{
+        const control = document.getElementById("theme-choice");
+        if (control) control.value = preference;
+      }};
+      const systemTheme = () => media && media.matches ? "dark" : "light";
+      const applyTheme = (theme) => {{
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+        syncControl();
+      }};
+      const applySystemTheme = () => {{
+        if (preference === "system") applyTheme(systemTheme());
+      }};
+
+      // Keep the first frame dark when there is no saved user choice.
+      applyTheme(preference === "system" ? "dark" : preference);
+      if (media) {{
+        const onSystemChange = () => {{
+          if (window.requestAnimationFrame) {{
+            window.requestAnimationFrame(() => window.requestAnimationFrame(applySystemTheme));
+          }} else {{
+            applySystemTheme();
+          }}
+        }};
+        if (media.addEventListener) media.addEventListener("change", onSystemChange);
+        else if (media.addListener) media.addListener(onSystemChange);
+        onSystemChange();
+      }}
+
+      document.addEventListener("change", (event) => {{
+        const control = event.target;
+        if (!control || control.id !== "theme-choice" || !validPreferences.includes(control.value)) return;
+        preference = control.value;
+        try {{
+          if (preference === "system") localStorage.removeItem(storageKey);
+          else localStorage.setItem(storageKey, preference);
+        }} catch (_) {{}}
+        applyTheme(preference === "system" ? systemTheme() : preference);
+      }});
+
+      window.addEventListener("storage", (event) => {{
+        if (event.key !== storageKey && event.key !== null) return;
+        preference = validPreferences.includes(event.newValue) ? event.newValue : "system";
+        applyTheme(preference === "system" ? systemTheme() : preference);
+      }});
+      document.addEventListener("DOMContentLoaded", syncControl);
+    }})();
+  </script>
+  <title>Ubuntu Studio Documentation — versions</title>
 </head>
 <body>
+  <div class="theme-control">
+    <label for="theme-choice">Appearance</label>
+    <select id="theme-choice" aria-label="Color theme">
+      <option value="system">System</option>
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+    </select>
+  </div>
   <h1>Ubuntu Studio Documentation</h1>
   <p>Choose a version. Each documentation build includes a snapshot of the seed files from its configured Git ref.</p>
   <ul>{''.join(rows)}</ul>
