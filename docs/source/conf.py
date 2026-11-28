@@ -62,6 +62,7 @@ html_title = "Ubuntu Studio Documentation"
 html_last_updated_fmt = ''
 html_css_files = [
     "footer.css",
+    "version-language-selector.css",
 ]
 
 html_logo = '_static/UbuntuStudio-tag-dev.svg'
@@ -77,6 +78,46 @@ html_theme_options = {
         "color-brand-content": "#38B6FF",
     },
     "navigation_with_keys": True,
+}
+
+html_context = {
+    "version_language_selector": {
+        "versions": [
+            {
+                "name": "Current development (tenacious)",
+                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=tenacious",
+                "current": True,
+            },
+            {
+                "name": "Ubuntu Studio 24.04 LTS (Noble)",
+                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=noble",
+                "current": False,
+            },
+            {
+                "name": "Ubuntu Studio 26.04 LTS (Resolute)",
+                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=resolute",
+                "current": False,
+            },
+            {
+                "name": "Ubuntu Studio 26.10 (Stonking)",
+                "url": "https://git.launchpad.net/~ubuntustudio-dev/ubuntu-seeds/+git/ubuntustudio/tree/?h=stonking",
+                "current": False,
+            },
+        ],
+    }
+}
+
+html_sidebars = {
+    "**": [
+        "sidebar/scroll-start.html",
+        "sidebar/brand.html",
+        "sidebar/search.html",
+        "sidebar/navigation.html",
+        "sidebar/ethical-ads.html",
+        "sidebar/scroll-end.html",
+        "sidebar/version-language-selector.html",
+        "sidebar/variant-selector.html",
+    ]
 }
 
 highlight_language = 'text'
