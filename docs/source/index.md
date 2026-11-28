@@ -7,6 +7,12 @@ hide-toc: true
 :end-before: <!-- end elevator-pitch -->
 ```
 
+## Scope
+
+This documentation explains how Ubuntu Studio is assembled and maintained. It focuses on the project’s seed structure and packaging, the software selected for its creative workflows and desktop, and the configuration of its live environment and installer. It also includes project branding standards and guidance for contributors editing this documentation.
+
+It is not a user manual for Ubuntu Studio or for individual applications, nor is it a general guide to Ubuntu administration or troubleshooting. For those topics, consult the relevant application documentation, Ubuntu documentation, or community support resources.
+
 ::::{grid} 1 2 2 2
 :gutter: 3
 
